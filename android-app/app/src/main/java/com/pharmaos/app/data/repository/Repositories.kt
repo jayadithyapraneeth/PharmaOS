@@ -45,6 +45,7 @@ import com.pharmaos.app.data.remote.dto.ReturnedOrderDto
 import com.pharmaos.app.data.remote.dto.SellerOrderPackageRequestDto
 import retrofit2.Response
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -944,7 +945,8 @@ class PharmaOrderRepository(
             ?: OrderStatus.PENDING
         val subtotal = dto.subtotalAmount?.toDouble() ?: 0.0
         val logistics = dto.logisticsCost?.toDouble() ?: 0.0
-        val total = subtotal + logistics
+        val gst = BigDecimal.valueOf(subtotal).multiply(BigDecimal("0.18")).setScale(2, RoundingMode.HALF_UP).toDouble()
+        val total = subtotal + gst + logistics
         val createdLabel = Formatters.dateTime(dto.createdAt)
         val updatedLabel = Formatters.dateTime(dto.updatedAt ?: dto.createdAt)
 

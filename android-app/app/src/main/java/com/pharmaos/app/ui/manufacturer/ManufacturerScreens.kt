@@ -66,6 +66,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pharmaos.app.core.theme.BorderOutline
 import com.pharmaos.app.core.theme.NavyPrimary
+import com.pharmaos.app.core.theme.StatusPendingBg
+import com.pharmaos.app.core.theme.StatusPendingFg
 import com.pharmaos.app.core.theme.StatusRejectedFg
 import com.pharmaos.app.core.theme.SurfaceBackground
 import com.pharmaos.app.core.theme.TealAccent
@@ -95,6 +97,7 @@ import com.pharmaos.app.ui.common.PendingAccountBanner
 import com.pharmaos.app.ui.common.PharmaCard
 import com.pharmaos.app.ui.common.ReasonInputDialog
 import com.pharmaos.app.ui.common.SectionHeader
+import com.pharmaos.app.ui.common.StatusBadge
 import java.time.LocalDate
 
 private enum class MfgTab(val label: String) {
@@ -1544,6 +1547,9 @@ fun ManufacturerOrderDetailScreen(
     LaunchedEffect(orderKey, environment, baseUrl) {
         if (environment.isLive && liveOrderId.isNotBlank() && liveSellerId.isNotBlank()) {
             viewModel.loadLiveOrderDetail(baseUrl, liveOrderId, liveSellerId)
+            if (liveUi.returns.isEmpty()) {
+                viewModel.loadLiveManufacturerData(baseUrl, user.effectiveLiveId)
+            }
         }
     }
 
@@ -1594,6 +1600,21 @@ fun ManufacturerOrderDetailScreen(
         }
     ) { padding ->
 
+        val matchingReturn = if (environment.isLive) {
+            liveUi.returns.firstOrNull {
+                it.orderId == order.liveOrderId && it.sellerId == order.liveSellerId
+            }
+        } else null
+        val compositeStatusLabel = if (order.status == OrderStatus.DELIVERED && matchingReturn?.status != null) {
+            when (matchingReturn.status.uppercase()) {
+                "PENDING" -> "Delivered · Return Requested"
+                "APPROVED" -> "Delivered · Return Approved"
+                "REJECTED" -> "Delivered · Return Rejected"
+                "COMPLETED" -> "Delivered · Return Completed"
+                else -> order.status.label
+            }
+        } else null
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1606,7 +1627,11 @@ fun ManufacturerOrderDetailScreen(
             PharmaCard {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Order ${order.displayOrderId}", style = MaterialTheme.typography.headlineSmall, color = NavyPrimary)
-                    OrderStatusChip(order.status)
+                    if (compositeStatusLabel != null) {
+                        StatusBadge(compositeStatusLabel, StatusPendingBg, StatusPendingFg)
+                    } else {
+                        OrderStatusChip(order.status)
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 KeyValueRow("Buying Brand", order.buyerName)
@@ -1710,6 +1735,74 @@ fun ManufacturerOrderDetailScreen(
                 }
             }
 
+            if (environment.isLive && matchingReturn != null) {
+                val retId = matchingReturn.returnOrderId?.toLongOrNull()
+                val retStatus = matchingReturn.status?.uppercase() ?: "PENDING"
+                PharmaCard(borderColor = TealAccent) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Incoming Return Request", style = MaterialTheme.typography.titleMedium, color = NavyPrimary)
+                        StatusBadge(retStatus, StatusPendingBg, StatusPendingFg)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    KeyValueRow("Return ID", matchingReturn.returnOrderId ?: "-")
+                    KeyValueRow("Buyer ID", matchingReturn.buyer?.userId ?: matchingReturn.buyerId ?: "-")
+                    KeyValueRow("Reason", matchingReturn.reason ?: "-")
+                    KeyValueRow("Submitted", Formatters.dateTime(matchingReturn.createdAt))
+
+                    if (retId != null && retStatus == "PENDING") {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    viewModel.updateReturnStatusLive(baseUrl, user.effectiveLiveId, retId, "APPROVED") { res ->
+                                        res.fold(
+                                            onSuccess = { onFeedback("Return #$retId approved.", false) },
+                                            onFailure = { onFeedback("Failed to approve return: ${it.localizedMessage}", true) }
+                                        )
+                                    }
+                                },
+                                enabled = !liveUi.isSubmittingAction,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = TealAccent)
+                            ) { Text("Accept Return") }
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.updateReturnStatusLive(baseUrl, user.effectiveLiveId, retId, "REJECTED") { res ->
+                                        res.fold(
+                                            onSuccess = { onFeedback("Return #$retId rejected.", false) },
+                                            onFailure = { onFeedback("Failed to reject return: ${it.localizedMessage}", true) }
+                                        )
+                                    }
+                                },
+                                enabled = !liveUi.isSubmittingAction,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Reject Return") }
+                        }
+                    } else if (retId != null && retStatus == "APPROVED") {
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                viewModel.updateReturnStatusLive(baseUrl, user.effectiveLiveId, retId, "COMPLETED") { res ->
+                                    res.fold(
+                                        onSuccess = { onFeedback("Return #$retId marked completed.", false) },
+                                        onFailure = { onFeedback("Failed to complete return: ${it.localizedMessage}", true) }
+                                    )
+                                }
+                            },
+                            enabled = !liveUi.isSubmittingAction,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Mark Completed (Received)") }
+                    }
+                }
+            }
+
             PharmaCard {
                 Text("Lifecycle Audit Trail", style = MaterialTheme.typography.titleSmall, color = NavyPrimary)
                 Spacer(Modifier.height(6.dp))
@@ -1720,6 +1813,16 @@ fun ManufacturerOrderDetailScreen(
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
                 }
+
+                matchingReturn?.let { ret ->
+                    Text(
+                        "• Return ${ret.status ?: "PENDING"} (${Formatters.date(ret.createdAt ?: order.updatedAt)}): ${ret.reason ?: "-"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TealAccent,
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
+                }
+
             }
         }
     }

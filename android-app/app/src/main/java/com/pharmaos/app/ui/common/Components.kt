@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -28,7 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import com.pharmaos.app.data.model.OrderLineItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,11 +76,16 @@ import com.pharmaos.app.core.theme.TextPrimary
 import com.pharmaos.app.core.theme.TextSecondary
 import com.pharmaos.app.core.theme.WarningBg
 import com.pharmaos.app.core.theme.WarningFg
+import com.pharmaos.app.core.util.Formatters
 import com.pharmaos.app.data.model.AppEnvironment
 import com.pharmaos.app.data.model.ComplaintPriority
 import com.pharmaos.app.data.model.ComplaintStatus
+import com.pharmaos.app.data.model.OrderLineItem
+import com.pharmaos.app.data.model.OrderRecord
 import com.pharmaos.app.data.model.OrderStatus
 import com.pharmaos.app.data.model.VerificationStatus
+import com.pharmaos.app.data.remote.dto.ReturnedOrderDto
+import kotlin.math.max
 
 @Composable
 fun EnvironmentStatusBar(
@@ -662,3 +670,355 @@ fun OrderLineItemRow(
     }
 }
 
+// =========================================================================
+// SHARED COMBINED MULTI-SELLER BUYER ORDER COMPONENTS
+// =========================================================================
+
+data class GroupedBuyerOrder(
+    val groupKey: String,
+    val displayOrderId: String,
+    val packages: List<OrderRecord>,
+    val combinedStatusLabel: String,
+    val filterStatus: OrderStatus?,
+    val statusBg: Color,
+    val statusFg: Color,
+    val grandTotal: Double,
+    val sellerCount: Int,
+    val totalItemCount: Int,
+    val orderDate: String
+)
+
+val OrderRecord.buyerGroupKey: String
+    get() = parentCheckoutId?.takeIf { it.isNotBlank() }
+        ?: liveOrderId?.takeIf { it.isNotBlank() }
+        ?: orderId.toString()
+
+fun findMatchingReturn(pkg: OrderRecord, buyerReturns: List<ReturnedOrderDto>): ReturnedOrderDto? {
+    if (pkg.liveOrderId.isNullOrBlank() || pkg.liveSellerId.isNullOrBlank()) return null
+    val matches = buyerReturns.filter {
+        it.orderId == pkg.liveOrderId && it.sellerId == pkg.liveSellerId
+    }
+    if (matches.isEmpty()) return null
+    return matches.firstOrNull { it.status?.uppercase() in setOf("PENDING", "APPROVED", "COMPLETED") }
+        ?: matches.maxByOrNull { it.returnOrderId?.toLongOrNull() ?: 0L }
+}
+
+fun packageCompositeStatus(
+    pkg: OrderRecord,
+    matchingReturn: ReturnedOrderDto?
+): Triple<String, Color, Color> {
+    if (pkg.status == OrderStatus.DELIVERED && !matchingReturn?.status.isNullOrBlank()) {
+        return when (matchingReturn!!.status!!.uppercase()) {
+            "PENDING" -> Triple("Delivered · Return Requested", StatusPendingBg, StatusPendingFg)
+            "APPROVED" -> Triple("Delivered · Return Approved", StatusConfirmedBg, StatusConfirmedFg)
+            "REJECTED" -> Triple("Delivered · Return Rejected", StatusRejectedBg, StatusRejectedFg)
+            "COMPLETED" -> Triple("Delivered · Return Completed", StatusDeliveredBg, StatusDeliveredFg)
+            else -> Triple(pkg.status.label, StatusDeliveredBg, StatusDeliveredFg)
+        }
+    }
+    return when (pkg.status) {
+        OrderStatus.PENDING -> Triple(pkg.status.label, StatusPendingBg, StatusPendingFg)
+        OrderStatus.CONFIRMED -> Triple(pkg.status.label, StatusConfirmedBg, StatusConfirmedFg)
+        OrderStatus.DISPATCHED -> Triple(pkg.status.label, StatusDispatchedBg, StatusDispatchedFg)
+        OrderStatus.DELIVERED -> Triple(pkg.status.label, StatusDeliveredBg, StatusDeliveredFg)
+        OrderStatus.CANCELLED -> Triple(pkg.status.label, StatusCancelledBg, StatusCancelledFg)
+        OrderStatus.REJECTED -> Triple(pkg.status.label, StatusRejectedBg, StatusRejectedFg)
+    }
+}
+
+fun groupBuyerOrders(
+    orders: List<OrderRecord>,
+    buyerReturns: List<ReturnedOrderDto> = emptyList()
+): List<GroupedBuyerOrder> {
+    return orders.groupBy { it.buyerGroupKey }.map { (key, pkgs) ->
+        val first = pkgs.first()
+        val distinctStatuses = pkgs.map { it.status }.toSet()
+        val pkgReturns = pkgs.mapNotNull { findMatchingReturn(it, buyerReturns)?.status?.uppercase() }
+
+        val (label, filterStatus, colors) = when {
+            pkgs.size == 1 -> {
+                val ret = findMatchingReturn(first, buyerReturns)
+                val (lbl, bg, fg) = packageCompositeStatus(first, ret)
+                Triple(lbl, first.status, bg to fg)
+            }
+            distinctStatuses == setOf(OrderStatus.CANCELLED) ->
+                Triple("Cancelled", OrderStatus.CANCELLED, StatusCancelledBg to StatusCancelledFg)
+            distinctStatuses == setOf(OrderStatus.REJECTED) ->
+                Triple("Rejected", OrderStatus.REJECTED, StatusRejectedBg to StatusRejectedFg)
+            distinctStatuses == setOf(OrderStatus.PENDING) ->
+                Triple("Pending", OrderStatus.PENDING, StatusPendingBg to StatusPendingFg)
+            distinctStatuses == setOf(OrderStatus.CONFIRMED) ->
+                Triple("Confirmed", OrderStatus.CONFIRMED, StatusConfirmedBg to StatusConfirmedFg)
+            distinctStatuses == setOf(OrderStatus.DISPATCHED) ->
+                Triple("Dispatched", OrderStatus.DISPATCHED, StatusDispatchedBg to StatusDispatchedFg)
+            distinctStatuses == setOf(OrderStatus.DELIVERED) -> when {
+                "PENDING" in pkgReturns ->
+                    Triple("Delivered · Return Requested", OrderStatus.DELIVERED, StatusPendingBg to StatusPendingFg)
+                "APPROVED" in pkgReturns ->
+                    Triple("Delivered · Return Approved", OrderStatus.DELIVERED, StatusConfirmedBg to StatusConfirmedFg)
+                pkgReturns.isNotEmpty() && pkgReturns.size == pkgs.size && pkgReturns.all { it == "COMPLETED" } ->
+                    Triple("Delivered · Returns Completed", OrderStatus.DELIVERED, StatusDeliveredBg to StatusDeliveredFg)
+                "COMPLETED" in pkgReturns ->
+                    Triple("Delivered · Return Completed", OrderStatus.DELIVERED, StatusDeliveredBg to StatusDeliveredFg)
+                else ->
+                    Triple("Delivered", OrderStatus.DELIVERED, StatusDeliveredBg to StatusDeliveredFg)
+            }
+            OrderStatus.DELIVERED in distinctStatuses ->
+                Triple("Partially Delivered", OrderStatus.DELIVERED, StatusDeliveredBg to StatusDeliveredFg)
+            OrderStatus.DISPATCHED in distinctStatuses ->
+                Triple("Partially Dispatched", OrderStatus.DISPATCHED, StatusDispatchedBg to StatusDispatchedFg)
+            OrderStatus.CONFIRMED in distinctStatuses ->
+                Triple("In Progress", OrderStatus.CONFIRMED, StatusConfirmedBg to StatusConfirmedFg)
+            else ->
+                Triple("Pending", OrderStatus.PENDING, StatusPendingBg to StatusPendingFg)
+        }
+
+        GroupedBuyerOrder(
+            groupKey = key,
+            displayOrderId = first.displayOrderId,
+            packages = pkgs,
+            combinedStatusLabel = label,
+            filterStatus = filterStatus,
+            statusBg = colors.first,
+            statusFg = colors.second,
+            grandTotal = pkgs.sumOf { it.totalAmount },
+            sellerCount = pkgs.size,
+            totalItemCount = pkgs.sumOf { it.items.size },
+            orderDate = first.createdAt
+        )
+    }
+}
+
+@Composable
+fun CombinedBuyerOrderCard(
+    group: GroupedBuyerOrder,
+    onClick: () -> Unit
+) {
+    PharmaCard(onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Order ${group.displayOrderId}",
+                style = MaterialTheme.typography.titleMedium,
+                color = NavyPrimary
+            )
+            Text(
+                Formatters.currency(group.grandTotal),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = NavyPrimary
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        StatusBadge(group.combinedStatusLabel, group.statusBg, group.statusFg)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "${group.sellerCount} seller(s) • ${group.totalItemCount} item(s) • ${Formatters.date(group.orderDate)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary
+        )
+    }
+}
+
+@Composable
+fun BuyerOrderGroupedDetailContent(
+    group: GroupedBuyerOrder,
+    addressTitle: String,
+    isLive: Boolean,
+    buyerReturns: List<ReturnedOrderDto>,
+    onPackageClick: (OrderRecord) -> Unit,
+    onCopied: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val first = group.packages.first()
+    val totalItemsSubtotal = group.packages.sumOf { pkg ->
+        pkg.subtotalAmount ?: pkg.items.sumOf { it.lineTotal }
+    }
+    val totalLogistics = group.packages.sumOf { it.logisticsCost ?: 0.0 }
+    val totalTax = max(0.0, group.grandTotal - totalItemsSubtotal - totalLogistics)
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        PharmaCard {
+            Text("Order ${group.displayOrderId}", style = MaterialTheme.typography.headlineSmall, color = NavyPrimary)
+            Spacer(Modifier.height(6.dp))
+            StatusBadge(group.combinedStatusLabel, group.statusBg, group.statusFg)
+            Spacer(Modifier.height(8.dp))
+            KeyValueRow("Sellers Involved", "${group.sellerCount}")
+            KeyValueRow("Total Items", "${group.totalItemCount}")
+            KeyValueRow("Order Date", Formatters.date(group.orderDate))
+            first.requestedDeliveryDate?.let { KeyValueRow("Requested Delivery", it) }
+            first.estimatedDeliveryDate?.let { KeyValueRow("Est. Delivery (Demo)", Formatters.date(it)) }
+        }
+
+        CopyableAddressBox(addressTitle, first.deliveryAddress, onCopied = onCopied)
+
+        group.packages.forEach { pkg ->
+            val matchingReturn = if (isLive) findMatchingReturn(pkg, buyerReturns) else null
+            val (statusLabel, bg, fg) = packageCompositeStatus(pkg, matchingReturn)
+            val pkgSubtotal = pkg.subtotalAmount ?: pkg.items.sumOf { it.lineTotal }
+            val pkgLogistics = pkg.logisticsCost ?: 0.0
+            val pkgTax = max(0.0, pkg.totalAmount - pkgSubtotal - pkgLogistics)
+            val hasBlockingReturn = matchingReturn?.status?.uppercase() in setOf("PENDING", "APPROVED", "COMPLETED")
+
+            PharmaCard(onClick = { onPackageClick(pkg) }) {
+                Text(
+                    pkg.sellerName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = NavyPrimary
+                )
+                if (isLive && !pkg.liveSellerId.isNullOrBlank()) {
+                    Text("Seller ID: ${pkg.liveSellerId}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusBadge(statusLabel, bg, fg)
+                    Text(
+                        Formatters.currency(pkg.totalAmount),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = NavyPrimary
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = BorderOutline)
+                Spacer(Modifier.height(8.dp))
+
+                pkg.items.forEachIndexed { idx, item ->
+                    if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = BorderOutline)
+                    Text(
+                        "${item.productName} (${item.dosageForm} • ${item.strength})",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("${item.quantity} x ${Formatters.currency(item.unitPrice)}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text(Formatters.currency(item.lineTotal), style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = BorderOutline)
+                KeyValueRow("Package Subtotal", Formatters.currency(pkgSubtotal))
+                if (pkgTax > 0.009) KeyValueRow("GST (18%)", Formatters.currency(pkgTax))
+                if (pkgLogistics > 0.0) KeyValueRow("Logistics", Formatters.currency(pkgLogistics))
+                Spacer(Modifier.height(4.dp))
+                val actionHint = when {
+                    isLive && pkg.status == OrderStatus.DELIVERED && !hasBlockingReturn -> "Tap to request return or view details"
+                    matchingReturn != null -> "Return ${matchingReturn.status ?: "PENDING"} • Tap for details"
+                    else -> "Tap for seller package details"
+                }
+                Text(actionHint, style = MaterialTheme.typography.labelSmall, color = TealAccent)
+            }
+        }
+
+        PharmaCard(borderColor = NavyPrimary.copy(alpha = 0.35f)) {
+            Text("Order Grand Total", style = MaterialTheme.typography.titleMedium, color = NavyPrimary)
+            Spacer(Modifier.height(6.dp))
+            KeyValueRow("Items Subtotal (${group.totalItemCount} item(s))", Formatters.currency(totalItemsSubtotal))
+            if (totalTax > 0.009) KeyValueRow("GST (18%)", Formatters.currency(totalTax))
+            if (totalLogistics > 0.0) KeyValueRow("Logistics (${group.sellerCount} seller(s))", Formatters.currency(totalLogistics))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = BorderOutline)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Grand Total", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                Text(Formatters.currency(group.grandTotal), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = NavyPrimary)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+fun SellerPackageActionDialog(
+    pkg: OrderRecord,
+    matchingReturn: ReturnedOrderDto?,
+    isLive: Boolean,
+    isSubmitting: Boolean,
+    onRequestReturn: () -> Unit,
+    onCancelDemo: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val (statusLabel, bg, fg) = packageCompositeStatus(pkg, matchingReturn)
+    val hasBlockingReturn = matchingReturn?.status?.uppercase() in setOf("PENDING", "APPROVED", "COMPLETED")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(pkg.sellerName, color = NavyPrimary) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusBadge(statusLabel, bg, fg)
+                KeyValueRow("Order ID", pkg.displayOrderId)
+                if (isLive && !pkg.liveSellerId.isNullOrBlank()) {
+                    KeyValueRow("Seller ID", pkg.liveSellerId)
+                }
+                KeyValueRow("Package Total", Formatters.currency(pkg.totalAmount))
+
+                if (matchingReturn != null) {
+                    NoticeBanner(
+                        text = "Return ${matchingReturn.returnOrderId ?: ""} (${matchingReturn.status ?: "PENDING"}): ${matchingReturn.reason ?: "-"}",
+                        isWarning = matchingReturn.status.equals("REJECTED", ignoreCase = true)
+                    )
+                }
+
+                if (isLive) {
+                    if (pkg.status == OrderStatus.DELIVERED && !hasBlockingReturn) {
+                        Button(
+                            onClick = onRequestReturn,
+                            enabled = !isSubmitting,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.AssignmentReturn, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Request Return for This Seller")
+                        }
+                    } else if (pkg.status != OrderStatus.DELIVERED && pkg.status != OrderStatus.CANCELLED) {
+                        NoticeBanner(
+                            text = "Status transitions are controlled by the seller or admin. Returns open after DELIVERED.",
+                            isWarning = false
+                        )
+                    }
+                } else if (pkg.status == OrderStatus.PENDING || pkg.status == OrderStatus.CONFIRMED || pkg.status == OrderStatus.DISPATCHED) {
+                    OutlinedButton(
+                        onClick = onCancelDemo,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusRejectedFg),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cancel Seller Package (Demo)")
+                    }
+                }
+
+                HorizontalDivider(color = BorderOutline)
+                Text("Status History", style = MaterialTheme.typography.titleSmall, color = NavyPrimary)
+                pkg.statusHistory.forEach { evt ->
+                    Text(
+                        "• ${evt.status.label} (${Formatters.date(evt.timestamp)}): ${evt.note}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                matchingReturn?.let { ret ->
+                    Text(
+                        "• Return ${ret.status ?: "PENDING"} (${Formatters.date(ret.createdAt ?: pkg.updatedAt)}): ${ret.reason ?: "-"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TealAccent
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}

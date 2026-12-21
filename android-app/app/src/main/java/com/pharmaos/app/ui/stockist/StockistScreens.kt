@@ -36,7 +36,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -89,19 +88,22 @@ import com.pharmaos.app.data.model.SaltFormulationSummary
 import com.pharmaos.app.data.model.UserAccount
 import com.pharmaos.app.data.remote.dto.CheckoutResponseDto
 import com.pharmaos.app.data.remote.dto.GenericSaltExplorationDto
-import com.pharmaos.app.ui.common.CopyableAddressBox
+import com.pharmaos.app.ui.common.BuyerOrderGroupedDetailContent
+import com.pharmaos.app.ui.common.CombinedBuyerOrderCard
 import com.pharmaos.app.ui.common.DocVerificationChip
 import com.pharmaos.app.ui.common.EmptyStateCard
 import com.pharmaos.app.ui.common.KeyValueRow
 import com.pharmaos.app.ui.common.MetricCard
 import com.pharmaos.app.ui.common.NoticeBanner
-import com.pharmaos.app.ui.common.OrderStatusChip
 import com.pharmaos.app.ui.common.PendingAccountBanner
 import com.pharmaos.app.ui.common.PharmaCard
 import com.pharmaos.app.ui.common.ReasonInputDialog
 import com.pharmaos.app.ui.common.SectionHeader
+import com.pharmaos.app.ui.common.SellerPackageActionDialog
 import com.pharmaos.app.ui.common.StatusBadge
-import com.pharmaos.app.ui.manufacturer.OrderSummaryCard
+import com.pharmaos.app.ui.common.buyerGroupKey
+import com.pharmaos.app.ui.common.findMatchingReturn
+import com.pharmaos.app.ui.common.groupBuyerOrders
 import java.time.LocalDate
 
 private enum class StockistTab { HOME, EXPLORE, ORDERS, PROFILE }
@@ -285,7 +287,12 @@ private fun StockistHomeTab(
     onOpenOrderDetail: (String) -> Unit
 ) {
     val orders = if (environment.isLive) liveUi.orders else viewModel.myOrders(user.userId, db)
-    val activeOrders = orders.filter { it.status == OrderStatus.PENDING || it.status == OrderStatus.CONFIRMED || it.status == OrderStatus.DISPATCHED }
+    val groupedOrders = remember(orders, liveUi.returns, environment) {
+        groupBuyerOrders(orders, if (environment.isLive) liveUi.returns else emptyList())
+    }
+    val activeOrders = groupedOrders.filter {
+        it.filterStatus == OrderStatus.PENDING || it.filterStatus == OrderStatus.CONFIRMED || it.filterStatus == OrderStatus.DISPATCHED
+    }
     val nearExpiryAlerts = if (environment == AppEnvironment.DEMO) {
         viewModel.nearExpiryBrandBatches(db, thresholdDays)
     } else emptyList()
@@ -301,7 +308,7 @@ private fun StockistHomeTab(
                 MetricCard(
                     title = "Active Orders Placed",
                     value = activeOrders.size.toString(),
-                    subtitle = "${orders.size} total order(s)",
+                    subtitle = "${groupedOrders.size} total order(s)",
                     accentColor = NavyPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = onGoOrders
@@ -368,13 +375,13 @@ private fun StockistHomeTab(
         }
 
         item { SectionHeader("Recent Orders", "View Orders", onGoOrders) }
-        if (environment.isLive && liveUi.isLoadingOrders && orders.isEmpty()) {
+        if (environment.isLive && liveUi.isLoadingOrders && groupedOrders.isEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             }
-        } else if (orders.isEmpty()) {
+        } else if (groupedOrders.isEmpty()) {
             item {
                 EmptyStateCard(
                     icon = Icons.Default.LocalPharmacy,
@@ -385,11 +392,10 @@ private fun StockistHomeTab(
                 )
             }
         } else {
-            items(orders.take(4), key = { it.packageKey }) { order ->
-                OrderSummaryCard(
-                    order = order,
-                    partyLabel = "Brand Seller: ${order.sellerName}",
-                    onClick = { onOpenOrderDetail(order.packageKey) }
+            items(groupedOrders.take(4), key = { it.groupKey }) { group ->
+                CombinedBuyerOrderCard(
+                    group = group,
+                    onClick = { onOpenOrderDetail(group.groupKey) }
                 )
             }
         }
@@ -426,28 +432,28 @@ private fun StockistExploreTab(
         val matchingDemoBrandProducts = if (environment == AppEnvironment.DEMO) {
             db.brandProducts.filter {
                 it.saltComposition.equals(item.genericSalt, ignoreCase = true) &&
-                    it.drugStrengthMg == item.drugStrength &&
-                    it.dosageForm.equals(item.dosageForm, ignoreCase = true)
+                        it.drugStrengthMg == item.drugStrength &&
+                        it.dosageForm.equals(item.dosageForm, ignoreCase = true)
             }
         } else emptyList()
 
         val matchesSearch = query.isBlank() ||
-            item.genericSalt.contains(query, ignoreCase = true) ||
-            item.dosageForm.contains(query, ignoreCase = true) ||
-            matchingDemoBrandProducts.any {
-                it.brandProductName.contains(query, ignoreCase = true) ||
-                    it.genericName.contains(query, ignoreCase = true)
-            }
+                item.genericSalt.contains(query, ignoreCase = true) ||
+                item.dosageForm.contains(query, ignoreCase = true) ||
+                matchingDemoBrandProducts.any {
+                    it.brandProductName.contains(query, ignoreCase = true) ||
+                            it.genericName.contains(query, ignoreCase = true)
+                }
         val matchesForm = selectedForm == "All" || item.dosageForm.equals(selectedForm, ignoreCase = true)
         val matchesStrength = selectedStrength == null || item.drugStrength == selectedStrength
         val matchesBrand = environment.isLive || brandFilter.isBlank() ||
-            matchingDemoBrandProducts.any {
-                it.brandOwnerName.contains(brandFilter, ignoreCase = true) ||
-                    it.brandProductName.contains(brandFilter, ignoreCase = true)
-            }
+                matchingDemoBrandProducts.any {
+                    it.brandOwnerName.contains(brandFilter, ignoreCase = true) ||
+                            it.brandProductName.contains(brandFilter, ignoreCase = true)
+                }
         val matchesPrice = maxPrice == null || item.startingPrice <= maxPrice
         val matchesMoq = environment.isLive || maxMoq == null ||
-            matchingDemoBrandProducts.any { it.minOrderQuantity <= maxMoq }
+                matchingDemoBrandProducts.any { it.minOrderQuantity <= maxMoq }
         matchesSearch && matchesForm && matchesStrength && matchesBrand && matchesPrice && matchesMoq
     }
 
@@ -507,8 +513,8 @@ private fun StockistExploreTab(
                     onSelectFormulation = { salt, form, strength ->
                         val match = exploreUi.formulations.find {
                             it.genericSalt.equals(salt, ignoreCase = true) &&
-                                it.dosageForm.equals(form, ignoreCase = true) &&
-                                it.drugStrength == strength.toInt()
+                                    it.dosageForm.equals(form, ignoreCase = true) &&
+                                    it.drugStrength == strength.toInt()
                         } ?: SaltFormulationSummary(salt, strength.toInt(), form, 1, 0.0, 0)
                         onSelectFormulation(match)
                     }
@@ -605,7 +611,6 @@ private fun StockistExploreTab(
     }
 }
 
-
 @Composable
 fun GenericDiscoveryHierarchy(
     saltList: List<GenericSaltExplorationDto>,
@@ -660,7 +665,6 @@ fun GenericDiscoveryHierarchy(
         }
     }
 }
-
 
 private enum class BrandSort(val label: String) {
     LOWEST_PRICE("Lowest Price"),
@@ -1098,7 +1102,10 @@ private fun StockistOrdersTab(
     var showReturns by rememberSaveable { mutableStateOf(false) }
 
     val orders = if (environment.isLive) liveUi.orders else viewModel.myOrders(user.userId, db)
-    val filtered = if (statusFilter == null) orders else orders.filter { it.status == statusFilter }
+    val groupedOrders = remember(orders, liveUi.returns, environment) {
+        groupBuyerOrders(orders, if (environment.isLive) liveUi.returns else emptyList())
+    }
+    val filtered = if (statusFilter == null) groupedOrders else groupedOrders.filter { it.filterStatus == statusFilter }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
@@ -1108,7 +1115,7 @@ private fun StockistOrdersTab(
                     selected = !showReturns,
                     onClick = { showReturns = false },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                ) { Text("Orders (${orders.size})") }
+                ) { Text("Orders (${groupedOrders.size})") }
                 SegmentedButton(
                     selected = showReturns,
                     onClick = { showReturns = true },
@@ -1148,17 +1155,21 @@ private fun StockistOrdersTab(
         }
 
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = statusFilter == null, onClick = { statusFilter = null }, label = { Text("All (${orders.size})") })
+            FilterChip(selected = statusFilter == null, onClick = { statusFilter = null }, label = { Text("All (${groupedOrders.size})") })
             OrderStatus.entries.filter { environment == AppEnvironment.DEMO || it != OrderStatus.REJECTED }.forEach { st ->
-                FilterChip(selected = statusFilter == st, onClick = { statusFilter = st }, label = { Text("${st.label} (${orders.count { it.status == st }})") })
+                FilterChip(
+                    selected = statusFilter == st,
+                    onClick = { statusFilter = st },
+                    label = { Text("${st.label} (${groupedOrders.count { it.filterStatus == st }})") }
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
         when {
-            environment.isLive && liveUi.isLoadingOrders && orders.isEmpty() -> {
+            environment.isLive && liveUi.isLoadingOrders && groupedOrders.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
-            environment.isLive && liveUi.ordersError != null && orders.isEmpty() -> {
+            environment.isLive && liveUi.ordersError != null && groupedOrders.isEmpty() -> {
                 EmptyStateCard(
                     icon = Icons.Default.ReceiptLong,
                     title = "Failed to Load LIVE Orders",
@@ -1178,11 +1189,10 @@ private fun StockistOrdersTab(
             }
             else -> {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-                    items(filtered, key = { it.packageKey }) { order ->
-                        OrderSummaryCard(
-                            order = order,
-                            partyLabel = "Brand: ${order.sellerName}",
-                            onClick = { onOpenOrderDetail(order.packageKey) }
+                    items(filtered, key = { it.groupKey }) { group ->
+                        CombinedBuyerOrderCard(
+                            group = group,
+                            onClick = { onOpenOrderDetail(group.groupKey) }
                         )
                     }
                     item { Spacer(Modifier.height(16.dp)) }
@@ -1206,36 +1216,40 @@ fun StockistOrderDetailScreen(
     val db by viewModel.demoState.collectAsState()
     val liveUi by viewModel.liveState.collectAsState()
 
-    val (liveOrderId, liveSellerId) = remember(orderKey) {
-        val parts = orderKey.split("::", limit = 2)
-        parts.firstOrNull().orEmpty() to parts.getOrNull(1).orEmpty()
-    }
+    val normalizedGroupKey = remember(orderKey) { orderKey.substringBefore("::") }
 
-    LaunchedEffect(orderKey, environment, baseUrl) {
-        if (environment.isLive && liveOrderId.isNotBlank() && liveSellerId.isNotBlank()) {
-            viewModel.loadLiveOrderDetail(baseUrl, liveOrderId, liveSellerId)
+    LaunchedEffect(normalizedGroupKey, environment, baseUrl) {
+        if (environment.isLive && (liveUi.orders.isEmpty() || liveUi.returns.isEmpty())) {
+            viewModel.refreshLiveOrdersAndReturns(baseUrl, user.effectiveLiveId)
         }
     }
 
-    val order = if (environment == AppEnvironment.DEMO) {
-        db.orders.find { it.orderId == orderKey.toIntOrNull() }
-    } else {
-        liveUi.orders.find { it.packageKey == orderKey }
-            ?: liveUi.selectedOrderDetail?.takeIf { it.packageKey == orderKey }
+    val packages = remember(normalizedGroupKey, orderKey, environment, db.orders, liveUi.orders) {
+        val pool = if (environment == AppEnvironment.DEMO) db.orders else liveUi.orders
+        pool.filter { it.buyerGroupKey == normalizedGroupKey || it.orderId == orderKey.toIntOrNull() }
+    }
+    val group = remember(packages, liveUi.returns, environment) {
+        if (packages.isEmpty()) null
+        else groupBuyerOrders(packages, if (environment.isLive) liveUi.returns else emptyList()).firstOrNull()
     }
 
-    var showCancelDialog by remember { mutableStateOf(false) }
-    var showReturnDialog by remember { mutableStateOf(false) }
+    var selectedPkg by remember { mutableStateOf<OrderRecord?>(null) }
+    var cancelTargetPkg by remember { mutableStateOf<OrderRecord?>(null) }
+    var returnTargetPkg by remember { mutableStateOf<OrderRecord?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Order ${order?.displayOrderId ?: orderKey}") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }
+                title = { Text("Order ${group?.displayOrderId ?: normalizedGroupKey}") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
             )
         }
     ) { padding ->
-        if (order == null) {
+        if (group == null) {
             Column(modifier = Modifier.padding(padding).padding(16.dp)) {
                 if (environment.isLive && liveUi.isLoadingOrders) {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -1245,7 +1259,7 @@ fun StockistOrderDetailScreen(
                     EmptyStateCard(
                         icon = Icons.Default.ReceiptLong,
                         title = "Order Not Found",
-                        message = liveUi.ordersError ?: "Order $orderKey not found.",
+                        message = liveUi.ordersError ?: "Order $normalizedGroupKey not found.",
                         actionLabel = "Back",
                         onAction = onBack
                     )
@@ -1254,138 +1268,88 @@ fun StockistOrderDetailScreen(
             return@Scaffold
         }
 
-        Column(
+        BuyerOrderGroupedDetailContent(
+            group = group,
+            addressTitle = "Delivery Godown Address",
+            isLive = environment.isLive,
+            buyerReturns = if (environment.isLive) liveUi.returns else emptyList(),
+            onPackageClick = { pkg -> selectedPkg = pkg },
+            onCopied = { onFeedback(it, false) },
             modifier = Modifier
                 .fillMaxSize()
                 .background(SurfaceBackground)
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            PharmaCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Order ${order.displayOrderId}", style = MaterialTheme.typography.headlineSmall, color = NavyPrimary)
-                    OrderStatusChip(order.status)
-                }
-                Spacer(Modifier.height(6.dp))
-                KeyValueRow("Brand Seller", order.sellerName)
-                KeyValueRow("Order Date", Formatters.date(order.createdAt))
-                order.requestedDeliveryDate?.let { KeyValueRow("Requested Delivery", it) }
-                order.estimatedDeliveryDate?.let { KeyValueRow("Est. Delivery (Demo)", Formatters.date(it)) }
-                order.subtotalAmount?.let { KeyValueRow("Subtotal", Formatters.currency(it)) }
-                order.logisticsCost?.let { KeyValueRow("Logistics Cost", Formatters.currency(it)) }
-                order.rejectionReason?.let { KeyValueRow("Reason / Note", it, valueColor = StatusRejectedFg) }
-            }
-
-            CopyableAddressBox("Delivery Godown Address", order.deliveryAddress, onCopied = { onFeedback(it, false) })
-
-            PharmaCard {
-                Text("Ordered Medicines", style = MaterialTheme.typography.titleMedium, color = NavyPrimary)
-                Spacer(Modifier.height(8.dp))
-                order.items.forEachIndexed { idx, item ->
-                    if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = BorderOutline)
-                    Text("${item.productName} (${item.dosageForm} • ${item.strength})", style = MaterialTheme.typography.titleSmall)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${item.quantity} x ${Formatters.currency(item.unitPrice)}", style = MaterialTheme.typography.bodySmall)
-                        Text(Formatters.currency(item.lineTotal), style = MaterialTheme.typography.titleSmall)
-                    }
-                }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = BorderOutline)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Amount", style = MaterialTheme.typography.titleMedium)
-                    Text(Formatters.currency(order.totalAmount), style = MaterialTheme.typography.titleMedium, color = NavyPrimary)
-                }
-            }
-
-            if (environment == AppEnvironment.DEMO &&
-                (order.status == OrderStatus.PENDING || order.status == OrderStatus.CONFIRMED || order.status == OrderStatus.DISPATCHED)
-            ) {
-                OutlinedButton(
-                    onClick = { showCancelDialog = true },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusRejectedFg),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Cancel Order Before Delivery")
-                }
-            }
-
-            if (environment.isLive) {
-                if (order.status == OrderStatus.DELIVERED) {
-                    Button(
-                        onClick = { showReturnDialog = true },
-                        enabled = !liveUi.isSubmittingAction,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AssignmentReturn, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Request Return for Package")
-                    }
-                } else if (order.status != OrderStatus.CANCELLED) {
-                    NoticeBanner(
-                        text = "In LIVE mode, status updates (confirm/dispatch/deliver/cancel) are controlled by the Brand seller or Administrator. Returns are enabled once DELIVERED.",
-                        isWarning = false
-                    )
-                }
-            }
-
-            PharmaCard {
-                Text("Status History", style = MaterialTheme.typography.titleSmall, color = NavyPrimary)
-                Spacer(Modifier.height(6.dp))
-                order.statusHistory.forEach { evt ->
-                    Text("• ${evt.status.label} (${Formatters.date(evt.timestamp)}): ${evt.note}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
-                }
-            }
-        }
+        )
     }
 
-    if (showCancelDialog && order != null) {
+    selectedPkg?.let { pkg ->
+        val matchingReturn = if (environment.isLive) findMatchingReturn(pkg, liveUi.returns) else null
+        SellerPackageActionDialog(
+            pkg = pkg,
+            matchingReturn = matchingReturn,
+            isLive = environment.isLive,
+            isSubmitting = liveUi.isSubmittingAction,
+            onRequestReturn = {
+                selectedPkg = null
+                returnTargetPkg = pkg
+            },
+            onCancelDemo = {
+                selectedPkg = null
+                cancelTargetPkg = pkg
+            },
+            onDismiss = { selectedPkg = null }
+        )
+    }
+
+    cancelTargetPkg?.let { pkg ->
         ReasonInputDialog(
-            title = "Cancel Order #${order.orderId}?",
-            message = "Simulated Demo Policy: Orders cancelled before delivery release all reserved brand stock immediately.",
+            title = "Cancel Package from ${pkg.sellerName}?",
+            message = "Simulated Demo Policy: Cancelling before delivery releases reserved stock immediately.",
             fieldLabel = "Reason for Cancellation (Optional)",
             confirmLabel = "Confirm Cancel",
             onConfirm = { reason ->
-                viewModel.cancelOrder(environment, order.orderId, reason).fold(
+                viewModel.cancelOrder(environment, pkg.orderId, reason).fold(
                     onSuccess = {
-                        showCancelDialog = false
-                        onFeedback("Order #${order.orderId} cancelled; reserved brand stock released.", false)
+                        cancelTargetPkg = null
+                        onFeedback("Order #${pkg.orderId} cancelled; reserved brand stock released.", false)
                     },
                     onFailure = { onFeedback(it.message ?: "Failed", true) }
                 )
             },
-            onDismiss = { showCancelDialog = false }
+            onDismiss = { cancelTargetPkg = null }
         )
     }
 
-    if (showReturnDialog && order != null && !order.liveOrderId.isNullOrBlank() && !order.liveSellerId.isNullOrBlank()) {
-        ReasonInputDialog(
-            title = "Request Return for ${order.displayOrderId}",
-            message = "Submits a return request for all ${order.items.size} line item(s) in this delivered package to POST /api/pharmaos1/orders/returns.",
-            fieldLabel = "Return Reason *",
-            confirmLabel = "Submit Return",
-            requireReason = true,
-            isDestructive = false,
-            onConfirm = { reason ->
-                showReturnDialog = false
-                viewModel.submitReturnLive(
-                    baseUrl = baseUrl,
-                    buyerId = user.effectiveLiveId,
-                    orderId = order.liveOrderId,
-                    sellerId = order.liveSellerId,
-                    items = order.items,
-                    reason = reason
-                ) { res ->
-                    res.fold(
-                        onSuccess = { ret ->
-                            onFeedback("Return ${ret.returnOrderId ?: ""} submitted (${ret.status ?: "PENDING"}).", false)
-                        },
-                        onFailure = { onFeedback(it.message ?: "Return request failed", true) }
-                    )
-                }
-            },
-            onDismiss = { showReturnDialog = false }
-        )
+    returnTargetPkg?.let { pkg ->
+        if (!pkg.liveOrderId.isNullOrBlank() && !pkg.liveSellerId.isNullOrBlank()) {
+            ReasonInputDialog(
+                title = "Return Request • ${pkg.sellerName}",
+                message = "Submits a return request for all ${pkg.items.size} line item(s) from ${pkg.sellerName} under Order ${pkg.displayOrderId}.",
+                fieldLabel = "Return Reason *",
+                confirmLabel = "Submit Return",
+                requireReason = true,
+                isDestructive = false,
+                onConfirm = { reason ->
+                    returnTargetPkg = null
+                    viewModel.submitReturnLive(
+                        baseUrl = baseUrl,
+                        buyerId = user.effectiveLiveId,
+                        orderId = pkg.liveOrderId,
+                        sellerId = pkg.liveSellerId,
+                        items = pkg.items,
+                        reason = reason
+                    ) { res ->
+                        res.fold(
+                            onSuccess = { ret ->
+                                onFeedback("Return ${ret.returnOrderId ?: ""} submitted for ${pkg.sellerName} (${ret.status ?: "PENDING"}).", false)
+                            },
+                            onFailure = { onFeedback(it.message ?: "Return request failed", true) }
+                        )
+                    }
+                },
+                onDismiss = { returnTargetPkg = null }
+            )
+        }
     }
 }
 

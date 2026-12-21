@@ -415,7 +415,8 @@ class BrandViewModel(
                 unitPrice = BigDecimal.valueOf(newPrice),
                 minOrderQuantity = newMoq,
                 schemeDetails = newScheme?.takeIf { it.isNotBlank() },
-                isAvailable = product.isAvailable
+                isAvailable = product.isAvailable,
+                unregisteredManufacturerName = product.unregisteredManufacturerName,
             )
             val res = container.inventoryRepository.patchBrandProduct(baseUrl, product.productId, req)
             _liveState.value = _liveState.value.copy(isSubmittingAction = false)
@@ -627,7 +628,7 @@ class BrandViewModel(
 
     fun loadLiveOrderDetail(baseUrl: String, orderId: String, sellerId: String) {
         viewModelScope.launch {
-            _liveState.value = _liveState.value.copy(isLoading = true, errorMessage = null)
+            _liveState.value = _liveState.value.copy(isLoading = true, errorMessage = null, productBatches = emptyList())
             container.orderRepository.getOrderPackageByIdLive(baseUrl, orderId, sellerId).fold(
                 onSuccess = { rec ->
                     _liveState.value = _liveState.value.copy(isLoading = false, selectedOrderDetail = rec)

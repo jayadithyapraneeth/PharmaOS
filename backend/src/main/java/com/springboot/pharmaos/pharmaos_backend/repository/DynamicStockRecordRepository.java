@@ -63,7 +63,7 @@ public interface DynamicStockRecordRepository extends JpaRepository<DynamicStock
             m.chemicalgrade AS chemicalGrade,
             m.puritypercentage AS purityPercentage,
             m.dosageform AS dosageForm,
-            array_to_string(m.regulatorycertificates, ', ') AS regulatoryCertificates,
+            NULLIF(array_to_string(m.regulatorycertificates, ', '), '') AS regulatoryCertificates
         FROM public.dynamic_stock_records v
         JOIN public.mproductdetails m 
           ON m.manufacturerid = v.seller_id AND m.productid = v.productid
@@ -127,7 +127,7 @@ public interface DynamicStockRecordRepository extends JpaRepository<DynamicStock
             m.chemicalgrade AS chemicalGrade,
             m.puritypercentage AS purityPercentage,
             m.dosageform AS dosageForm,
-            array_to_string(m.regulatorycertificates, ', ') AS regulatoryCertificates,
+            NULLIF(array_to_string(m.regulatorycertificates, ', '), '') AS regulatoryCertificates
         FROM public.mproductdetails m
         JOIN public.userdetails u ON u.userid = m.manufacturerid
         JOIN public.dynamic_stock_records v 
