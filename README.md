@@ -48,17 +48,18 @@ PharmaOS/
 ├── docs/
 │   └── manual-testing/
 │       ├── README.md
-│       ├── 01-production-environment-connectivity/
-│       ├── 02-manufacturer-registration-and-activation/
-│       ├── 03-manufacturer-raw-material-management/
-│       ├── 04-brand-registration-and-offer-exploration/
-│       ├── 05-brand-raw-material-procurement/
-│       ├── 06-branded-product-and-batch-management/
-│       ├── 07-stockist-registration-and-medicine-discovery/
-│       ├── 08-stockist-order-placement-and-history/
-│       ├── 09-seller-order-fulfilment/
-│       ├── 10-fefo-inventory-deduction-and-stock-release/
-│       └── 11-return-management/
+│       ├── 01-Production Environment Connectivity/
+│       ├── 02-Manufacturer Registration and Activation/
+│       ├── 03-Manufacturer-Raw Material Inventory Management/
+│       ├── 04-BrandA- Registration and offer exploration/
+│       ├── 05-BrandA-Product and Batch Management/
+│       ├── 06-BrandA-Raw Material Procurement/
+│       ├── 07-Stockist Registration and Medicine Discovery/
+│       ├── 08-Stockist-Order Placement and History - GST&Logistics_NOT ADDED/
+│       ├── 09-BrandB- Registration and Product Listing/
+│       ├── 10-Stockist-Multi-Seller-Order Placement and History/
+│       └── 11-Brand-Seller-Order fullfilment/
+│       └── 12-Stockist-Return Request Management/
 │
 ├── README.md
 └── .gitignore
@@ -198,7 +199,7 @@ The PostgreSQL connection settings are maintained through Railway environment va
 
 ## 9. Manual Testing and Verification
 
-Manual testing was conducted across 11 workflows, with 127 screenshots collected as supporting evidence.
+Manual testing was conducted across 12 stages, with 184 screenshots collected as supporting evidence.
 
 The testing documentation and screenshots are organised under:
 
@@ -210,7 +211,7 @@ The evidence is intended to demonstrate the application screens, user interactio
 
 **Testing environment:** The manual testing workflows were conducted on the DEVELOPMENT database and therefore the data interpreted in the testing evidence will not be present in the PRODUCTION enviroment.
 
-Refer to [`docs/manual-testing/README.md`](docs/manual-testing/README.md) for the workflow-wise testing evidence.
+Refer to [`docs/manual-testing/README.md`](docs/manual-testing/README.md) for the proper understanding of the testing workflow.
 
 ## 10. Database
 
