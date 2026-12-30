@@ -1,109 +1,220 @@
-# PharmaOS
-### B2B Pharmaceutical Trading and Supply Management System
+# PharmaOS — B2B Pharmaceutical Trading & Supply Management Platform
 
-PharmaOS is a B2B pharmaceutical trading and supply management platform designed to connect pharmaceutical manufacturers, pharmaceutical companies/brands, and stockists/distributors through a centralised digital platform.
+**Java 21 · Spring Boot 4.1.2 · PostgreSQL · Kotlin · Jetpack Compose · REST APIs · Railway**
 
-It aims to simplify pharmaceutical procurement through structured product discovery, supplier comparison, bulk ordering, order tracking, batch management, and returns management.
+PharmaOS is a B2B pharmaceutical trading and supply management platform designed to connect pharmaceutical manufacturers, pharmaceutical brands, and stockists through a centralised digital system.
+
+The platform supports pharmaceutical procurement workflows, including raw-material sourcing, medicine discovery, supplier comparison, inventory management, bulk ordering, order fulfilment, and returns management.
+
+It consists of a native Android application and a Java-based Spring Boot backend, communicating through REST APIs.
 
 ---
 
 ## 1. Project Overview
 
-PharmaOS provides role-based functionality for four types of users:
+PharmaOS models a pharmaceutical supply chain involving four user roles:
 
-- **Manufacturer:** Registers manufactured products, manages product availability, and fulfils incoming orders.
-- **Brand / Pharmaceutical Company:** Manages branded formulation details, product listings, inventory, and incoming orders.
-- **Stockist / Distributor:** Explores medicines, compares suppliers, places bulk orders, tracks fulfilment, and manages relevant stock and returns.
-- **Administrator:** Manages user verification and supported administrative operations.
+- **Manufacturer:** Registers and manages pharmaceutical raw materials, maintains batch-level inventory, and fulfils incoming procurement orders.
+- **Brand / Pharmaceutical Company:** Manages branded formulations, product listings, inventory, raw-material procurement, and incoming orders.
+- **Stockist / Distributor:** Discovers medicines, compares available branded products, places bulk orders, tracks fulfilment, and manages returns.
+- **Administrator:** Handles account verification, approval, and supported administrative operations.
 
-The Android application communicates with the backend through REST APIs. The backend processes business logic and interacts with the PostgreSQL database.
+The platform is designed around the distinction between pharmaceutical product discovery and procurement. Stockists can explore medicines through generic composition, dosage form, and strength rather than relying exclusively on brand names.
+
+---
 
 ## 2. Technology Stack
 
 | Component | Technology |
 |---|---|
 | Android application | Native Android |
-| Programming language | Kotlin |
+| Android language | Kotlin |
 | UI framework | Jetpack Compose |
-| Backend | Java, Spring Boot |
+| Backend language | Java 21 |
+| Backend framework | Spring Boot 4.1.2 |
+| Persistence | Spring Data JPA / Hibernate |
 | Database | PostgreSQL |
+| Database logic | SQL, PL/pgSQL functions and triggers |
 | API communication | REST APIs over HTTPS |
+| Authentication | Spring Security, JWT |
 | Version control | Git and GitHub |
 | Backend deployment | Railway |
-| Android development environment | Android Studio |
+| Android development | Android Studio |
+
+---
 
 ## 3. Repository Structure
 
-This repository contains both applications in a monorepo structure.
+The repository follows a monorepo structure containing both the Android application and backend.
 
 ```text
 PharmaOS/
 │
 ├── android-app/
-│   └── Android frontend application
+│   └── Native Android application
+│       ├── Kotlin
+│       └── Jetpack Compose
 │
 ├── backend/
-│   └── Spring Boot backend application
+│   └── Spring Boot backend
+│       ├── Controllers
+│       ├── Services
+│       ├── Repositories
+│       ├── Entities
+│       ├── DTOs and Projections
+│       ├── Configuration and Security
+│       └── src/main/resources/
+│           └── resourcefilesforsafebackup/
+│               ├── New-pharmaos_backup_db_dump2.sql
+│               ├── pharmaos_backup_db_dump.sql
+│               └── LocalPostgrSQLDBConnection - pharmaos - public.png
 │
 ├── docs/
 │   └── manual-testing/
-│       ├── README.md
+│       ├── Readme.md
 │       ├── 01-Production Environment Connectivity/
 │       ├── 02-Manufacturer Registration and Activation/
-│       ├── 03-Manufacturer-Raw Material Inventory Management/
-│       ├── 04-BrandA- Registration and offer exploration/
-│       ├── 05-BrandA-Product and Batch Management/
-│       ├── 06-BrandA-Raw Material Procurement/
+│       ├── 03-Manufacturer Raw Material Inventory Management/
+│       ├── 04-Brand Registration and Offer Exploration/
+│       ├── 05-Brand Product and Batch Management/
+│       ├── 06-Brand Raw Material Procurement/
 │       ├── 07-Stockist Registration and Medicine Discovery/
-│       ├── 08-Stockist-Order Placement and History - GST&Logistics_NOT ADDED/
-│       ├── 09-BrandB- Registration and Product Listing/
-│       ├── 10-Stockist-Multi-Seller-Order Placement and History/
-│       └── 11-Brand-Seller-Order fullfilment/
-│       └── 12-Stockist-Return Request Management/
+│       ├── 08-Stockist Order Placement and History/
+│       ├── 09-Brand Registration and Product Listing/
+│       ├── 10-Stockist Multi-Seller Order Placement and History/
+│       ├── 11-Brand Seller Order Fulfilment/
+│       └── 12-Stockist Return Request Management/
 │
 ├── README.md
 └── .gitignore
 ```
 
-## 4. Main Functional Modules
+---
 
-The project covers the following functional areas:
+## 4. Core Functional Modules
 
-1. User registration, login, and account verification.
-2. Role-based dashboards and access.
-3. Pharmaceutical product catalogue management.
-4. Medicine and raw-material exploration.
-5. Supplier and product offer comparison.
-6. Smart basket and bulk checkout.
-7. Seller-specific order management and fulfilment tracking.
-8. Batch and expiry management.
-9. Stock reservation and inventory management.
-10. Return request and return processing.
-11. Relevant transaction and procurement information.
+### User Management and Authentication
 
-The project report also describes proposed advanced features, including the Best-Buy Basket Optimizer, Pharma Trust Score, and Supply Shortage Early-Warning System. Their implementation status should be evaluated separately from the currently verified modules.
+- Role-based registration and login.
+- Administrator-controlled account approval.
+- Account verification and status tracking.
+- JWT-based authentication.
+- Access-token and refresh-token handling, including refresh-token rotation.
 
-## 5. System Architecture
+### Product and Medicine Discovery
+
+- Manufacturer raw-material catalogue management.
+- Brand-specific pharmaceutical product listings.
+- Generic medicine discovery through composition, dosage form, and strength.
+- Exploration and comparison of available branded offers.
+
+### Procurement and Checkout
+
+- Raw-material procurement by pharmaceutical brands.
+- Stockist purchasing of branded pharmaceutical products.
+- Grouped checkout supporting multiple sellers.
+- Backend-side product-price retrieval and financial validation.
+- Seller-specific order packages generated from a single checkout.
+
+### Inventory and Batch Management
+
+- Product batch registration and management.
+- Expiry-date tracking.
+- Batch-level stock reservation.
+- FEFO (First Expiry, First Out) allocation strategy.
+- Protection against reserving stock that is already allocated to active orders.
+
+### Order Fulfilment and Returns
+
+- Seller-specific order processing.
+- Independent fulfilment status for each seller package.
+- Buyer-side order history.
+- Return requests associated with eligible delivered packages.
+- Separate order and return lifecycle tracking.
+
+---
+
+## 5. Backend Architecture
+
+The backend follows a layered architecture built around Spring Boot and Spring Data JPA.
 
 ```text
-       Android Application
-       Kotlin + Jetpack Compose
-                |
-                | HTTPS / REST APIs
-                |
-                v
-       Spring Boot Backend
-          Java 21
-                |
-                | Database Access
-                |
-                v
-          PostgreSQL
+             Android Application
+              Kotlin + Compose
+                     |
+                     | HTTPS / REST
+                     |
+                     v
+              REST Controllers
+                     |
+                     v
+               Service Layer
+                     |
+              Business Logic
+                     |
+                     v
+             Repository Layer
+                     |
+                 JPA / ORM
+                     |
+                     v
+                PostgreSQL
+             /       |       \
+         Tables   Functions  Triggers
 ```
 
-The Android application does not connect directly to PostgreSQL. All database operations are handled by the Spring Boot backend.
+The backend separates HTTP request handling, business logic, persistence operations, and database-side responsibilities.
 
-## 6. Running the Backend Locally
+JPA entities represent persistent domain objects, repositories handle data access, and DTOs and projections support API request and response structures.
+
+### Database-Level Business Logic
+
+The PostgreSQL database is not used only as a passive storage layer. Selected business operations are supported by database-side logic implemented through PL/pgSQL functions and triggers.
+
+The schema incorporates relationships, constraints, custom database types, and triggers for coordinating relevant data transitions.
+
+### Inventory Reservation
+
+The backend implements batch-level stock reservation using FEFO allocation.
+
+The reservation workflow:
+
+1. Retrieves eligible batches in FEFO order.
+2. Locks the relevant batch rows using pessimistic write locking.
+3. Determines the active reserved quantity for each batch.
+4. Calculates the net available quantity.
+5. Allocates stock across batches until the requested quantity is fulfilled.
+6. Rejects the reservation if sufficient stock cannot be allocated.
+
+This approach is intended to coordinate competing procurement requests against available batch inventory.
+
+### Multi-Seller Checkout
+
+A single buyer checkout can contain products from multiple sellers.
+
+The backend creates a parent checkout and separate seller-specific order packages. Each package maintains its own seller association, order information, and fulfilment status.
+
+This allows sellers to process their respective packages independently instead of treating the entire checkout as one indivisible fulfilment operation.
+
+---
+
+## 6. System Environments
+
+The Android application supports three environments:
+
+| Environment | Purpose |
+|---|---|
+| DEMO | Local seeded demonstration data |
+| DEV LIVE | Communication with a locally running backend |
+| PROD LIVE | Communication with the deployed Railway backend |
+
+The environment can be selected through the application settings.
+
+The Android application communicates with the selected backend environment through REST APIs. It does not connect directly to PostgreSQL.
+
+---
+
+## 7. Running the Backend Locally
 
 ### Prerequisites
 
@@ -111,14 +222,54 @@ The Android application does not connect directly to PostgreSQL. All database op
 - PostgreSQL
 - Git
 
-### Steps
-
-Clone the repository:
+### Clone the repository
 
 ```bash
 git clone https://github.com/jayadithyapraneeth/PharmaOS.git
 cd PharmaOS
 ```
+
+### Restore the PostgreSQL database
+
+The repository contains SQL database backups under:
+
+```text
+backend/src/main/resources/resourcefilesforsafebackup/
+```
+
+For a fresh local setup, use the newer schema backup:
+
+```text
+New-pharmaos_backup_db_dump2.sql
+```
+
+The older `pharmaos_backup_db_dump.sql` is retained as an earlier database backup and should not be used as a substitute for the newer schema.
+
+Create a local PostgreSQL database:
+
+```bash
+createdb pharmaos_dev
+```
+
+Alternatively, create a database named `pharmaos_dev` through pgAdmin.
+
+From the repository root, restore the schema and database contents:
+
+```bash
+psql -v ON_ERROR_STOP=1 \
+  -d pharmaos_dev \
+  -f backend/src/main/resources/resourcefilesforsafebackup/New-pharmaos_backup_db_dump2.sql
+```
+
+On Windows PowerShell, the equivalent command is:
+
+```powershell
+psql -v ON_ERROR_STOP=1 -d pharmaos_dev -f "backend/src/main/resources/resourcefilesforsafebackup/New-pharmaos_backup_db_dump2.sql"
+```
+
+Ensure that PostgreSQL is running and that the database user has the required permissions to create the database objects.
+
+### Configure database connection
 
 Navigate to the backend directory:
 
@@ -126,9 +277,7 @@ Navigate to the backend directory:
 cd backend
 ```
 
-Configure the required database environment variables using your local PostgreSQL configuration. Do not commit database passwords or credentials to GitHub.
-
-The backend uses the following environment variable names:
+Configure the following environment variables using your local PostgreSQL credentials:
 
 ```text
 PHARMAOS_DB_URL
@@ -136,27 +285,39 @@ PHARMAOS_DB_USERNAME
 PHARMAOS_DB_PASSWORD
 ```
 
-Run the backend:
+For example, the database URL should point to your local database:
+
+```text
+PHARMAOS_DB_URL=jdbc:postgresql://localhost:5432/pharmaos_dev
+```
+
+Keep database credentials outside the repository.
+
+### Start the backend
+
+Linux / macOS:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-On Windows, the Maven wrapper can also be invoked with:
+Windows:
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-The backend's default local port is configured by the Spring Boot application configuration.
+The backend uses port `8080` by default, unless overridden through the `PORT` environment variable.
 
-## 7. Running the Android Application
+---
+
+## 8. Running the Android Application
 
 ### Prerequisites
 
 - Android Studio
 - Android SDK compatible with the project configuration
-- A compatible Android emulator or physical Android device
+- Android emulator or physical Android device
 
 ### Steps
 
@@ -164,24 +325,18 @@ The backend's default local port is configured by the Spring Boot application co
 2. Open the `android-app` directory in Android Studio.
 3. Allow Gradle synchronisation to complete.
 4. Connect an emulator or physical Android device.
-5. Select the required application environment in Settings.
+5. Select the required environment in application settings.
 6. Build and run the application.
 
-### Application Environments
+For production-backend evaluation, select **PROD LIVE**.
 
-The application supports three environments:
+---
 
-- **DEMO:** Uses local seeded demonstration data.
-- **DEV LIVE:** Connects to a locally running Spring Boot backend.
-- **PROD LIVE:** Connects to the deployed Railway backend.
+## 9. Backend Deployment
 
-For production evaluation, select PROD LIVE.
+The Spring Boot backend is deployed on Railway.
 
-## 8. Production Backend Deployment
-
-The Spring Boot backend is deployed using Railway.
-
-The monorepo is connected to GitHub, and Railway is configured to deploy only the backend directory.
+The GitHub monorepo is connected to Railway, with the backend directory configured as the deployment root.
 
 | Railway setting | Configuration |
 |---|---|
@@ -189,54 +344,74 @@ The monorepo is connected to GitHub, and Railway is configured to deploy only th
 | Build Command | `sh ./mvnw clean package -DskipTests` |
 | Start Command | `java -jar target/*.jar` |
 
-The backend's public base URL is:
+The deployed backend is accessible at:
+
+**Production backend:**  
+https://pharmaosbackend-production.up.railway.app/
+
+PostgreSQL connection settings are maintained through Railway environment variables.
+
+---
+
+## 10. Manual Testing and Verification
+
+The application was manually tested through **12 sequential testing stages**, with **184 screenshots** collected as supporting evidence.
+
+The testing process covers the application journey across Manufacturer, Brand, Stockist, and Administrator roles.
+
+### Testing Scope
+
+- Connectivity verification across DEMO, DEV LIVE, and PROD LIVE environments.
+- User registration, account verification, and administrator approval.
+- Manufacturer raw-material and batch management.
+- Brand product registration and inventory management.
+- Raw-material procurement and financial validation.
+- Generic medicine discovery and branded offer comparison.
+- Stockist checkout and order-history verification.
+- Multi-seller checkout and seller-specific order packages.
+- Independent seller-side order fulfilment.
+- Return submission and return-status management.
+
+The testing documentation and screenshot evidence are maintained under:
 
 ```text
-https://pharmaosbackend-production.up.railway.app/
+docs/manual-testing/Readme.md
 ```
 
-The PostgreSQL connection settings are maintained through Railway environment variables. Sensitive credentials must not be committed to the repository.
+The documented business workflows were tested using the DEVELOPMENT database. Consequently, the records visible in the testing evidence should not be expected to exist in the PRODUCTION database.
 
-## 9. Manual Testing and Verification
+The testing documentation distinguishes intended test objectives from verified outcomes. Database records were examined against the operations performed during the documented workflows.
 
-Manual testing was conducted across 12 stages, with 184 screenshots collected as supporting evidence.
+---
 
-The testing documentation and screenshots are organised under:
+## 11. Scope and Implementation Notes
 
-`docs/manual-testing/`
+PharmaOS includes a number of advanced concepts in its project design and supporting documentation. Their implementation status should be distinguished from the functional modules described above.
 
-Each workflow directory contains its corresponding screenshots.
+Some areas remain incomplete or require further development:
 
-The evidence is intended to demonstrate the application screens, user interactions, workflow progression, and observed results.
+- Actual logistics-cost calculation and collection are not implemented as a complete workflow. Logistics values may be supplied in checkout requests, but the platform does not yet provide a complete logistics pricing and collection mechanism.
+- Advanced proposed features such as the Best-Buy Basket Optimizer, Pharma Trust Score, and Supply Shortage Early-Warning System are not presented as completed capabilities.
+- Additional backend and application features identified in the API contract and backend gap register remain subject to future implementation.
 
-**Testing environment:** The manual testing workflows were conducted on the DEVELOPMENT database and therefore the data interpreted in the testing evidence will not be present in the PRODUCTION enviroment.
+The repository's API contract and backend gap register provide further details about the current integration status and outstanding work.
 
-Refer to [`docs/manual-testing/README.md`](docs/manual-testing/README.md) for the proper understanding of the testing workflow.
+---
 
-## 10. Database
+## 12. Security and Configuration
 
-PharmaOS uses PostgreSQL to store application information, including:
+- Backend APIs use Spring Security and JWT-based authentication.
+- Passwords are encoded using BCrypt.
+- Refresh tokens are stored as hashes and rotated during renewal.
+- Role-based access restrictions are applied to protected API routes.
+- Database credentials and deployment secrets should be maintained outside source control.
+- Production configuration is managed through environment variables.
 
-- User accounts and roles.
-- Manufacturer and brand product details.
-- Product batches and inventory.
-- Checkout and seller-specific order packages.
-- Stock reservations.
-- Return requests.
+---
 
-The database schema and backend data-access logic are maintained separately from the Android application.
+## 13. Project Links
 
-## 11. Security and Configuration
-
-- Database credentials and other secrets must be maintained outside the source repository.
-- Backend APIs enforce role-based access.
-- Android communicates with the backend through REST APIs.
-- Production configuration is maintained using Railway environment variables.
-- Never commit passwords, access tokens, private keys, or production database credentials.
-
-## 12. Project Repository
-
-**GitHub:**  
+**Main repository:**  
 https://github.com/jayadithyapraneeth/PharmaOS
 
 **Production backend:**  
@@ -244,12 +419,15 @@ https://pharmaosbackend-production.up.railway.app/
 
 ---
 
-## 13. Project Information
+## 14. Project Information
 
-**Project Name:** PharmaOS  
-**Project Type:** B2B Pharmaceutical Trading and Supply Management System  
-**Frontend:** Kotlin and Jetpack Compose  
-**Backend:** Java and Spring Boot  
-**Database:** PostgreSQL  
-**Deployment Platform:** Railway  
-**Version Control:** GitHub
+| Attribute | Details |
+|---|---|
+| Project | PharmaOS |
+| Domain | B2B Pharmaceutical Trading and Supply Management |
+| Android application | Kotlin, Jetpack Compose |
+| Backend | Java 21, Spring Boot 4.1.2 |
+| Persistence | Spring Data JPA / Hibernate |
+| Database | PostgreSQL |
+| Deployment | Railway |
+| Version control | Git and GitHub |
