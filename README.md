@@ -172,6 +172,7 @@ JPA entities represent persistent domain objects, repositories handle data acces
 The PostgreSQL database is not used only as a passive storage layer. Selected business operations are supported by database-side logic implemented through PL/pgSQL functions and triggers.
 
 The schema incorporates relationships, constraints, custom database types, and triggers for coordinating relevant data transitions.
+![PostgrSQL Database Architecture](/backend/src/main/resources/resourcefilesforsafebackup/LocalPostgrSQLDBConnection%20-%20pharmaos%20-%20public.png)
 
 ### Inventory Reservation
 
